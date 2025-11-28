@@ -9,6 +9,7 @@ import Logout from '../components/Logout.vue'
 import FullScreenLoading from './FullScreenLoading.vue'
 import Head from '../components/Head.vue'
 import Footer from '../components/Footer.vue'
+import Home_main from '../components/home_main.vue'
 
 const authStore = useAuthStore()
 const {
@@ -123,8 +124,8 @@ onMounted(async () => {
               <p>您当前以访客身份浏览</p>
             </template>
           </el-aside>
-          <el-main style="height: 600px">
-            <Logout />
+          <el-main style="height: 560px">
+            <Home_main />
           </el-main>
           <el-aside width="200px">Aside</el-aside>
         </el-container>
