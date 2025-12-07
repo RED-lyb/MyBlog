@@ -1,5 +1,6 @@
 <script setup>
-import { onMounted, ref, computed, nextTick } from 'vue'
+import { onMounted, ref, computed, nextTick, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useUserInfo } from '../lib/authState.js'
 import { useAuthStore } from '../stores/user_info.js'
@@ -9,6 +10,13 @@ import Logout from '../components/Logout.vue'
 import FullScreenLoading from './FullScreenLoading.vue'
 import Head from '../components/Head.vue'
 import Footer from '../components/Footer.vue'
+import apiClient from '../lib/api.js'
+
+const route = useRoute()
+const targetUserId = ref(null)
+const targetUser = ref(null)
+const userLoading = ref(false)
+const userError = ref(null)
 
 const authStore = useAuthStore()
 const {
@@ -34,6 +42,48 @@ const markLayoutReady = async () => {
   await nextTick()
   layoutReady.value = true
 }
+
+// 获取目标用户信息
+const fetchTargetUser = async (userId) => {
+  if (!userId) {
+    userError.value = '用户ID不存在'
+    return
+  }
+
+  userLoading.value = true
+  userError.value = null
+  targetUser.value = null
+
+  try {
+    const response = await apiClient.get(`${import.meta.env.VITE_API_URL}user/${userId}/`)
+    if (response.data?.success) {
+      targetUser.value = response.data.data.user
+    } else {
+      userError.value = response.data?.error || '获取用户信息失败'
+    }
+  } catch (err) {
+    if (err.response?.status === 404) {
+      userError.value = '用户不存在'
+    } else {
+      userError.value = err.message || '请求失败'
+    }
+    console.error('获取用户信息错误:', err)
+  } finally {
+    userLoading.value = false
+  }
+}
+
+// 监听路由参数变化
+watch(() => route.params.userId, (newUserId) => {
+  if (newUserId) {
+    targetUserId.value = parseInt(newUserId)
+    fetchTargetUser(targetUserId.value)
+  } else {
+    // 如果没有路由参数，清空目标用户信息
+    targetUser.value = null
+    userError.value = null
+  }
+})
 const guest_info_show = () => {
   ElMessageBox.confirm(
     `您当前正在以游客身份访问，仅可进行博客文档内容阅读，<br/>
@@ -58,6 +108,15 @@ const guest_info_show = () => {
 // 注意：应用启动时已自动获取，这里作为刷新机制
 onMounted(async () => {
   authStore.syncFromLocalStorage()
+
+  // 从路由参数获取目标用户ID
+  if (route.params.userId) {
+    targetUserId.value = parseInt(route.params.userId)
+    await fetchTargetUser(targetUserId.value)
+  } else {
+    // 如果没有路由参数，显示当前登录用户的信息
+    // 等待认证信息加载完成
+  }
 
   if (tokenExpired.value) {
     // token已过期，等待路由守卫处理
@@ -124,7 +183,22 @@ onMounted(async () => {
             </template>
           </el-aside>
           <el-main style="height: 600px">
-            <Logout />
+            <div v-if="userLoading" class="user-loading">加载中...</div>
+            <div v-else-if="userError" class="user-error">{{ userError }}</div>
+            <div v-else-if="targetUser" class="user-info">
+              <h2>用户名：{{ targetUser.username }}</h2>
+              <p>用户ID：{{ targetUser.id }}</p>
+              <p>注册时间：{{ targetUser.registered_time }}</p>
+            </div>
+            <div v-else-if="isAuthenticated && user" class="user-info">
+              <h2>用户名：{{ username }}</h2>
+              <p>用户ID：{{ userId }}</p>
+              <p>注册时间：{{ registeredTime }}</p>
+              <Logout />
+            </div>
+            <div v-else class="user-info">
+              <p>请先登录</p>
+            </div>
           </el-main>
           <el-aside width="200px">Aside</el-aside>
         </el-container>
@@ -142,6 +216,28 @@ onMounted(async () => {
 
 .el-main {
   background-color: #fbaf00;
+}
+
+.user-loading,
+.user-error {
+  text-align: center;
+  padding: 40px;
+}
+
+.user-error {
+  color: #f56c6c;
+}
+
+.user-info {
+  padding: 20px;
+}
+
+.user-info h2 {
+  margin-bottom: 15px;
+}
+
+.user-info p {
+  margin: 10px 0;
 }
 </style>
 
