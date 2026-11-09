@@ -19,7 +19,7 @@ export_database_full.bat admin webproject webproject_full.sql
 # ========================================
 
 # 导出数据库（包含数据）
-mysqldump -u 用户名 -p 数据库名 > backup.sql
+mysqldump -u root -p webproject | sed 's/DEFAULT curdate()/DEFAULT (curdate())/g' > backup.sql  #替换为mysql8.0兼容写法版本
 
 # 导出数据库结构（不包含数据，包含 DROP TABLE）
 mysqldump -u 用户名 -p 数据库名 --no-data > structure.sql
@@ -27,14 +27,15 @@ mysqldump -u 用户名 -p 数据库名 --no-data > structure.sql
 # 导出数据库结构（不包含数据，不包含 DROP TABLE - 安全）
 mysqldump -u 用户名 -p 数据库名 --no-data --skip-add-drop-table > structure_safe.sql
 
-# 只导出数据（不包含结构）
-mysqldump -u 用户名 -p 数据库名 --no-create-info > data_only.sql
+# 只导出数据（不包含结构，也不包含触发器）
+# --no-create-info 仍会带上触发器；导入已有库会报 ERROR 1359 Trigger already exists
+mysqldump -u 用户名 -p 数据库名 --no-create-info --skip-triggers > data_only.sql
 
-# 导入数据库
-mysql -u 用户名 -p 数据库名 < backup.sql
+# 导入数据库（本机 MySQL 8 必须带字符集，见文末「MariaDB 备份导入 MySQL 8」）
+mysql -u root -p --default-character-set=utf8mb4 webproject < backup.sql
 
-# 强制导入（跳过错误）
-mysql -u 用户名 -p --force 数据库名 < backup.sql
+# 强制导入（只跳过服务器返回的 SQL 错误，跳不过客户端的 Unknown command '\n'）
+mysql -u root -p --force --default-character-set=utf8mb4 webproject < backup.sql
 
 # ========================================
 # 重要提示
@@ -58,3 +59,28 @@ mysql -u 用户名 -p --force 数据库名 < backup.sql
 #
 # 4. 导入前请务必备份数据库！
 #    备份命令: mysqldump -u admin -p webproject > backup_$(date +%Y%m%d_%H%M%S).sql
+
+# ========================================
+# 服务器 MariaDB 备份导入本机 MySQL 8
+# ========================================
+# 服务器是 MariaDB 10.11，本机是 MySQL 8.0。下面两件事不做，每次导入都会在同一处失败。
+#
+# 1. 客户端编码
+#    命令不写 --default-character-set=utf8mb4 时，中文 Windows 会把 UTF-8 备份当 GBK 读。
+#    文章正文里的 \n 会被 mysql 客户端当成命令：
+#    ERROR at line 142: Unknown command '\n'.
+#    报错里的中文注释变成乱码（例如 鏇存柊鏃ユ湡）只是 cmd 窗口代码页的显示问题，文件没有损坏。
+#
+# 2. 日期默认值
+#    MariaDB 导出的是 DEFAULT curdate()，MySQL 8.0 只接受 DEFAULT (curdate())：
+#    ERROR 1064 at line 596 near 'curdate()'.
+#    在服务器上把列改成 DEFAULT (curdate()) 后，mysqldump 仍会写成不带括号的 curdate()。
+#    这是 MariaDB 导出日期默认值的固定写法，改表避免不了。导出时直接替换：
+#
+#    mysqldump -u root -p webproject | sed 's/DEFAULT curdate()/DEFAULT (curdate())/g' > backup.sql
+#
+#    已经导出、还没替换的文件，在本机备份所在目录执行：
+#    powershell -NoProfile -Command "$p='backup.sql'; $c=[IO.File]::ReadAllText((Resolve-Path $p)); $c=$c.Replace('DEFAULT curdate()','DEFAULT (curdate())'); $utf8=New-Object System.Text.UTF8Encoding $false; [IO.File]::WriteAllText((Resolve-Path $p), $c, $utf8)"
+#
+# 导入（文件含 DROP TABLE，会覆盖本机同名表）：
+mysql -u root -p --default-character-set=utf8mb4 webproject < backup.sql

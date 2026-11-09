@@ -260,7 +260,20 @@ location ~ "^/network_disk/.+\.[A-Za-z0-9]{1,10}$" {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_buffering off;
 }
+
+# 爱情小窝地图：前端请求 /geo/areas_v3/bound/*.json，转到阿里云 DataV
+# 必须和上面的 location 写在同一个提供网站的 server 里（开启 HTTPS 时写在 443 的 server）
+# Host 要改成阿里云域名；Referer 置空，否则阿里云会按来源站拒绝（403 denied by Referer ACL）
+# proxy_pass 末尾的 / 会去掉 /geo 前缀
+location /geo/ {
+        proxy_pass https://geo.datav.aliyun.com/;
+        proxy_set_header Host geo.datav.aliyun.com;
+        proxy_set_header Referer "";
+        proxy_ssl_server_name on;
+        proxy_ssl_name geo.datav.aliyun.com;
+}
 ```
+本地开发由 `front/blog_front/vite.config.js` 做同样的 `/geo` 转发，不用改 Nginx。台湾没有市级边界，浏览器里 `710000_full.json` 返回 404 是正常现象，页面会改请求 `710000.json`。
 * 安装nodejs
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
